@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>彩钻盘存计数器</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --primary: #6c5ce7; --primary-d: #5444c4; --accent: #00b894; --danger:#e74c3c;
+    --bg: #f4f5fb; --card: #fff; --text: #2d3436; --muted: #95a5a6; --border: #e8eaf2;
+  }
+  body { font-family: -apple-system, "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); padding-bottom: 30px; }
+  header { background: linear-gradient(135deg,#6c5ce7,#a29bfe); color:#fff; padding:16px; text-align:center; }
+  header h1 { font-size: 20px; } header p { font-size: 12px; opacity:.9; margin-top:3px; }
+  .wrap { max-width: 900px; margin: 0 auto; padding: 12px; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; box-shadow: 0 2px 10px rgba(108,92,231,.08); }
+  .btns { display:flex; gap:10px; flex-wrap:wrap; }
+  .btn { flex:1; min-width:130px; padding:14px; border:none; border-radius:10px; font-size:15px; font-weight:600; cursor:pointer; color:#fff; background:var(--primary); transition:.15s; }
+  .btn:active { transform: scale(.97); }
+  .btn.accent { background: var(--accent); }
+  .btn.light { background:#fff; color:var(--text); border:1px solid var(--border); }
+  input[type=file] { display:none; }
+  .canvas-box { position:relative; width:100%; text-align:center; }
+  canvas { max-width:100%; border-radius:10px; border:1px solid var(--border); cursor:pointer; }
+  .stat { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px; }
+  .stat-item { background:#f7f7fd; border-radius:10px; padding:12px; text-align:center; }
+  .stat-item .n { font-size:26px; font-weight:700; color:var(--primary); }
+  .stat-item .l { font-size:12px; color:var(--muted); margin-top:2px; }
+  .ctrl { margin-top:14px; }
+  .ctrl-row { display:flex; align-items:center; gap:10px; margin-bottom:12px; }
+  .ctrl-row label { width:90px; font-size:13px; color:var(--text); }
+  .ctrl-row input[type=range] { flex:1; }
+  .ctrl-row .val { width:44px; text-align:right; font-size:13px; color:var(--primary); font-weight:600; }
+  select { padding:8px 10px; border:1px solid var(--border); border-radius:8px; font-size:14px; }
+  .color-list { margin-top:12px; }
+  .color-row { display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:10px; background:#f7f7fd; margin-bottom:8px; }
+  .swatch { width:56px; height:56px; border-radius:10px; border:1px solid #ddd; flex-shrink:0; object-fit:cover; }
+  .color-row .name { flex:1; font-size:15px; font-weight:600; }
+  .color-row .cnt { font-size:20px; font-weight:700; color:var(--primary); }
+  .hint { font-size:12px; color:var(--muted); line-height:1.6; margin-top:8px; }
+  .mode-tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .mode-tab { flex:1; padding:10px; text-align:center; border-radius:8px; font-size:13px; cursor:pointer; background:#f0f0f7; color:var(--muted); }
+  .mode-tab.on { background:var(--primary); color:#fff; }
+  .empty { text-align:center; color:var(--muted); padding:30px 10px; font-size:14px; }
+  .tip-edit { font-size:12px; color:var(--danger); margin-top:8px; text-align:center; font-weight:600; }
+  .reset-btn { width:100%; margin-top:8px; padding:10px; border:1px solid var(--border); border-radius:8px; background:#fff; color:var(--muted); font-size:13px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1>💎 彩钻盘存计数器</h1>
+  <p>拍照或上传钻板照片，自动识别彩钻并按颜色计数</p>
+</header>
+<div class="wrap">
+
+  <div class="card">
+    <div class="btns">
+      <button class="btn accent" onclick="document.getElementById('camera').click()">📷 拍照</button>
+      <button class="btn" onclick="document.getElementById('gallery').click()">🖼️ 从相册选择</button>
+    </div>
+    <input type="file" id="camera" accept="image/*" capture="environment">
+    <input type="file" id="gallery" accept="image/*">
+    <div class="hint">建议：俯拍、光线均匀、钻板占满画面、颗粒尽量分开。</div>
+  </div>
+
+  <div class="card" id="resultCard" style="display:none;">
+    <div class="mode-tabs">
+      <div class="mode-tab on" id="tabAuto" onclick="setMode('auto')">自动</div>
+      <div class="mode-tab" id="tabColor" onclick="setMode('color')">彩色背景(格子纸)</div>
+    </div>
+
+    <div class="canvas-box">
+      <canvas id="canvas"></canvas>
+    </div>
+    <div class="tip-edit">👆 点击图上任意一颗的圈，可把误识别的那颗删除（数量会自动更新）</div>
+    <button class="reset-btn" id="resetBtn" onclick="resetExcluded()">↺ 恢复所有被删除的</button>
+
+    <div class="stat">
+      <div class="stat-item"><div class="n" id="total">0</div><div class="l">彩钻总数</div></div>
+      <div class="stat-item"><div class="n" id="ncolor">0</div><div class="l">颜色种类</div></div>
+    </div>
+
+    <div class="ctrl">
+      <div class="ctrl-row">
+        <label>颜色数</label>
+        <select id="colorSel" onchange="recompute()">
+          <option value="0">自动</option>
+          <option value="1">1</option><option value="2">2</option>
+          <option value="3">3</option><option value="4">4</option>
+          <option value="5">5</option><option value="6">6</option>
+          <option value="7">7</option><option value="8">8</option>
+          <option value="9">9</option><option value="10">10</option>
+          <option value="12">12</option>
+        </select>
+      </div>
+      <div class="ctrl-row">
+        <label>灵敏度</label>
+        <input type="range" id="satMin" min="20" max="140" value="60" oninput="recompute()">
+        <span class="val" id="satVal">60</span>
+      </div>
+      <div class="ctrl-row">
+        <label>颗粒分离</label>
+        <input type="range" id="distR" min="20" max="70" value="50" oninput="recompute()">
+        <span class="val" id="distVal">0.50</span>
+      </div>
+      <div class="ctrl-row">
+        <label>剔除异形</label>
+        <input type="range" id="outlier" min="0" max="80" value="45" oninput="recompute()">
+        <span class="val" id="outlierVal">45</span>
+      </div>
+      <div class="hint">数多了→把「颗粒分离」调大；数少了/漏检→调小。彩钻没被识别→调低「灵敏度」。误识别背景杂点多→把「剔除异形」调大（按大小过滤离群块）。</div>
+    </div>
+
+    <div class="color-list" id="colorList"></div>
+  </div>
+
+  <div class="card empty" id="emptyCard">还没有图片，点上方按钮拍照或选择照片开始计数。</div>
+</div>
+
+<script>
+"use strict";
+let srcImgData = null;
+let srcCanvasW = 0, srcCanvasH = 0;
+let mode = 'auto';
+let lastRegions = [];        // 当前有效颗粒(含 excluded 标记)
+let lastCenters = [];        // 颜色中心
+let excludedKeys = new Set(); // 被手动删除的颗粒(用其中心坐标作key)
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+document.getElementById('camera').addEventListener('change', onFile);
+document.getElementById('gallery').addEventListener('change', onFile);
+canvas.addEventListener('click', onCanvasClick);
+
+function setMode(m){
+  mode = m;
+  document.getElementById('tabAuto').classList.toggle('on', m==='auto');
+  document.getElementById('tabColor').classList.toggle('on', m==='color');
+  excludedKeys.clear();
+  recompute();
+}
+
+function onFile(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const maxSide = 900;
+    let w = img.width, h = img.height;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    w = Math.round(w*scale); h = Math.round(h*scale);
+    const tmp = document.createElement('canvas');
+    tmp.width = w; tmp.height = h;
+    tmp.getContext('2d').drawImage(img, 0, 0, w, h);
+    srcImgData = tmp.getContext('2d').getImageData(0, 0, w, h);
+    srcCanvasW = w; srcCanvasH = h;
+    excludedKeys.clear();
+    document.getElementById('resultCard').style.display = 'block';
+    document.getElementById('emptyCard').style.display = 'none';
+    recompute();
+  };
+  img.src = URL.createObjectURL(file);
+}
+
+function keyOf(rg){ return Math.round(rg.cx)+'_'+Math.round(rg.cy); }
+
+function rgb2hsv(r,g,b){
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn;
+  let h=0;
+  if(d!==0){
+    if(mx===r) h=60*(((g-b)/d)%6);
+    else if(mx===g) h=60*((b-r)/d+2);
+    else h=60*((r-g)/d+4);
+  }
+  if(h<0) h+=360;
+  const s = mx===0?0:d/mx*255;
+  return [h, s, mx];
+}
+
+function recompute(){
+  if(!srcImgData) return;
+  const satMin = +document.getElementById('satMin').value;
+  const distR = +document.getElementById('distR').value/100;
+  const nColorSel = +document.getElementById('colorSel').value;
+  const outlier = +document.getElementById('outlier').value/100;
+  document.getElementById('satVal').textContent = satMin;
+  document.getElementById('distVal').textContent = distR.toFixed(2);
+  document.getElementById('outlierVal').textContent = (outlier*100)|0;
+
+  const W=srcCanvasW, H=srcCanvasH, data=srcImgData.data;
+  const N=W*H;
+  const mask = new Uint8Array(N);
+
+  if(mode==='color'){
+    for(let i=0;i<N;i++){
+      const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
+      const [,s,v]=rgb2hsv(r,g,b);
+      mask[i] = (s>=satMin && v>=50) ? 1 : 0;
+    }
+  } else {
+    for(let i=0;i<N;i++){
+      const r=data[i*4], g=data[i*4+1], b=data[i*4+2];
+      const [,s,v]=rgb2hsv(r,g,b);
+      mask[i] = (s>=satMin && v>=40) ? 1 : 0;
+    }
+  }
+
+  morph(mask, W, H);
+  let regions = segment(mask, W, H, distR);
+  const minArea = N*0.0002;
+  regions = regions.filter(rg => rg.area>=minArea);
+
+  // 基于面积中位数剔除离群(误识别的过大/过小块)
+  if(regions.length>=4 && outlier>0){
+    const areas = regions.map(r=>r.area).slice().sort((a,b)=>a-b);
+    const med = areas[areas.length>>1];
+    const lo = med*(1-outlier);
+    const hi = med*(1+outlier*3);   // 上限放宽些(允许稍大的颗粒)
+    regions = regions.filter(rg => rg.area>=lo && rg.area<=hi);
+  }
+
+  // 应用手动排除
+  regions = regions.filter(rg => !excludedKeys.has(keyOf(rg)));
+
+  for(const rg of regions){ rg.color = medianColor(data, rg.pixels); }
+
+  let k = nColorSel;
+  if(k===0) k = autoK(regions.map(r=>r.color));
+  const {labels, centers} = kmeans(regions.map(r=>r.color), k);
+  regions.forEach((rg,i)=> rg.label = labels[i]);
+
+  lastRegions = regions;
+  lastCenters = centers;
+  draw(regions, centers);
+  showStats(regions, centers);
+}
+
+function onCanvasClick(e){
+  if(!lastRegions.length) return;
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width/rect.width, scaleY = canvas.height/rect.height;
+  const x = (e.clientX-rect.left)*scaleX;
+  const y = (e.clientY-rect.top)*scaleY;
+  // 找最近的一颗(在其半径内)
+  let best=null, bd=Infinity;
+  for(const rg of lastRegions){
+    const dx=rg.cx-x, dy=rg.cy-y, dd=dx*dx+dy*dy;
+    const rad=Math.max(10, Math.sqrt(rg.area/Math.PI)*1.8);
+    if(dd < rad*rad && dd<bd){ bd=dd; best=rg; }
+  }
+  if(best){
+    excludedKeys.add(keyOf(best));
+    recompute();
+  }
+}
+
+function resetExcluded(){
+  excludedKeys.clear();
+  recompute();
+}
+
+function morph(mask, W, H){
+  erodeDilate(mask, W, H, true);
+  erodeDilate(mask, W, H, false);
+}
+function erodeDilate(mask, W, H, openFirst){
+  if(openFirst){ op(mask,W,H,0); op(mask,W,H,1); }
+  else { op(mask,W,H,1); op(mask,W,H,0); }
+}
+function op(mask, W, H, t){
+  const src = mask.slice();
+  for(let y=0;y<H;y++){
+    for(let x=0;x<W;x++){
+      const idx=y*W+x;
+      let val = t===0?1:0;
+      for(let dy=-1;dy<=1;dy++){
+        for(let dx=-1;dx<=1;dx++){
+          const ny=y+dy, nx=x+dx;
+          if(ny<0||ny>=H||nx<0||nx>=W) continue;
+          const v=src[ny*W+nx];
+          if(t===0){ if(v===0){val=0;} } else { if(v===1){val=1;} }
+        }
+      }
+      mask[idx]=val;
+    }
+  }
+}
+
+function segment(mask, W, H, distR){
+  const dist = distanceTransform(mask, W, H);
+  const comp = new Int32Array(W*H);
+  let nc=0;
+  const stack=[];
+  const compMax=[];
+  for(let i=0;i<W*H;i++){
+    if(mask[i]===1 && comp[i]===0){
+      nc++; let mx=0;
+      stack.length=0; stack.push(i); comp[i]=nc;
+      while(stack.length){
+        const p=stack.pop();
+        if(dist[p]>mx) mx=dist[p];
+        const y=(p/W)|0, x=p%W;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const ny=y+dy,nx=x+dx;
+          if(ny<0||ny>=H||nx<0||nx>=W)continue;
+          const np=ny*W+nx;
+          if(mask[np]===1 && comp[np]===0){ comp[np]=nc; stack.push(np); }
+        }
+      }
+      compMax[nc]=mx;
+    }
+  }
+  const seed = new Uint8Array(W*H);
+  for(let i=0;i<W*H;i++){
+    if(mask[i]===1){
+      const c=comp[i];
+      if(dist[i] >= distR*compMax[c] && compMax[c]>0) seed[i]=1;
+    }
+  }
+  const seedLabel = new Int32Array(W*H);
+  let ns=0;
+  const regions=[];
+  for(let i=0;i<W*H;i++){
+    if(seed[i]===1 && seedLabel[i]===0){
+      ns++;
+      const px=[]; stack.length=0; stack.push(i); seedLabel[i]=ns;
+      while(stack.length){
+        const p=stack.pop(); px.push(p);
+        const y=(p/W)|0,x=p%W;
+        for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+          const ny=y+dy,nx=x+dx;
+          if(ny<0||ny>=H||nx<0||nx>=W)continue;
+          const np=ny*W+nx;
+          if(seed[np]===1 && seedLabel[np]===0){ seedLabel[np]=ns; stack.push(np); }
+        }
+      }
+      let sx=0,sy=0; for(const p of px){ sx+=p%W; sy+=(p/W)|0; }
+      const cx=sx/px.length, cy=sy/px.length;
+      regions.push({cx, cy, area:px.length, pixels:px});
+    }
+  }
+  for(const rg of regions){ rg.area = Math.max(rg.area, 1); }
+  return regions;
+}
+
+function distanceTransform(mask, W, H){
+  const INF=1e9;
+  const d=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++) d[i]=mask[i]?INF:0;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x; if(mask[i]===0){d[i]=0;continue;}
+    let m=d[i];
+    if(x>0) m=Math.min(m,d[i-1]+1);
+    if(y>0) m=Math.min(m,d[i-W]+1);
+    if(x>0&&y>0) m=Math.min(m,d[i-W-1]+1.414);
+    if(x<W-1&&y>0) m=Math.min(m,d[i-W+1]+1.414);
+    d[i]=m;
+  }
+  for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){
+    const i=y*W+x; if(mask[i]===0){d[i]=0;continue;}
+    let m=d[i];
+    if(x<W-1) m=Math.min(m,d[i+1]+1);
+    if(y<H-1) m=Math.min(m,d[i+W]+1);
+    if(x<W-1&&y<H-1) m=Math.min(m,d[i+W+1]+1.414);
+    if(x>0&&y<H-1) m=Math.min(m,d[i+W-1]+1.414);
+    d[i]=m;
+  }
+  return d;
+}
+
+function medianColor(data, pixels){
+  const rs=[],gs=[],bs=[];
+  const step = Math.max(1, (pixels.length/200)|0);
+  for(let i=0;i<pixels.length;i+=step){
+    const p=pixels[i];
+    rs.push(data[p*4]); gs.push(data[p*4+1]); bs.push(data[p*4+2]);
+  }
+  const med=a=>{a.sort((x,y)=>x-y);return a[a.length>>1]||0;};
+  return [med(rs),med(gs),med(bs)];
+}
+
+function autoK(colors){
+  if(colors.length<=1) return 1;
+  let prev=null, bestK=1;
+  for(let k=1;k<=Math.min(12,colors.length);k++){
+    const {compact}=kmeans(colors,k);
+    if(prev!==null && prev>0){
+      const imp=(prev-compact)/prev;
+      bestK=k;
+      if(imp<0.15){ bestK=k-1; break; }
+    }
+    prev=compact; bestK=k;
+  }
+  return Math.max(1,bestK);
+}
+
+function kmeans(colors, k){
+  const n=colors.length;
+  if(n===0) return {labels:[],centers:[],compact:0};
+  k=Math.max(1,Math.min(k,n));
+  let centers=[];
+  for(let i=0;i<k;i++) centers.push(colors[Math.floor(i*(n-1)/Math.max(1,k-1))].slice());
+  let labels=new Array(n).fill(0);
+  for(let iter=0;iter<20;iter++){
+    let changed=false;
+    for(let i=0;i<n;i++){
+      let best=0,bd=Infinity;
+      for(let c=0;c<k;c++){
+        const dr=colors[i][0]-centers[c][0], dg=colors[i][1]-centers[c][1], db=colors[i][2]-centers[c][2];
+        const dd=dr*dr+dg*dg+db*db;
+        if(dd<bd){bd=dd;best=c;}
+      }
+      if(labels[i]!==best){labels[i]=best;changed=true;}
+    }
+    const sum=Array.from({length:k},()=>[0,0,0,0]);
+    for(let i=0;i<n;i++){const c=labels[i];sum[c][0]+=colors[i][0];sum[c][1]+=colors[i][1];sum[c][2]+=colors[i][2];sum[c][3]++;}
+    for(let c=0;c<k;c++){ if(sum[c][3]>0){centers[c]=[sum[c][0]/sum[c][3],sum[c][1]/sum[c][3],sum[c][2]/sum[c][3]];} }
+    if(!changed && iter>0) break;
+  }
+  let compact=0;
+  for(let i=0;i<n;i++){const c=labels[i];const dr=colors[i][0]-centers[c][0],dg=colors[i][1]-centers[c][1],db=colors[i][2]-centers[c][2];compact+=dr*dr+dg*dg+db*db;}
+  return {labels,centers,compact};
+}
+
+function colorName(rgb){
+  const [r,g,b]=rgb;
+  const [h,s,v]=rgb2hsv(r,g,b);
+  if(v<50) return '黑色';
+  if(s<40){ if(v>200)return '白色'; return v>=110?'灰色':'深灰'; }
+  if(h<20||h>=345) return '红色';
+  if(h<40) return '橙色';
+  if(h<70) return '黄色';
+  if(h<90) return '黄绿';
+  if(h<160) return '绿色';
+  if(h<200) return '青色';
+  if(h<250) return '蓝色';
+  if(h<290) return '紫色';
+  if(h<345) return '粉/品红';
+  return '其他';
+}
+
+function draw(regions, centers){
+  canvas.width=srcCanvasW; canvas.height=srcCanvasH;
+  ctx.putImageData(srcImgData,0,0);
+  for(const rg of regions){
+    const c=centers[rg.label]||[0,255,0];
+    const rad=Math.max(8, Math.sqrt(rg.area/Math.PI)*1.6);
+    ctx.beginPath();
+    ctx.arc(rg.cx, rg.cy, rad, 0, Math.PI*2);
+    ctx.strokeStyle='rgba(0,0,0,.9)'; ctx.lineWidth=Math.max(3,srcCanvasW/250); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(rg.cx, rg.cy, rad, 0, Math.PI*2);
+    ctx.strokeStyle=`rgb(${c[0]|0},${c[1]|0},${c[2]|0})`; ctx.lineWidth=Math.max(1.5,srcCanvasW/450); ctx.stroke();
+    ctx.beginPath(); ctx.arc(rg.cx,rg.cy,2,0,Math.PI*2); ctx.fillStyle='red'; ctx.fill();
+  }
+}
+
+// 从原图截取某颗彩钻的实际图像作为缩略图(dataURL)
+function cropThumb(rg){
+  const rad=Math.max(8, Math.round(Math.sqrt(rg.area/Math.PI)*1.8));
+  const cx=Math.round(rg.cx), cy=Math.round(rg.cy);
+  let x0=Math.max(0,cx-rad), y0=Math.max(0,cy-rad);
+  let x1=Math.min(srcCanvasW-1,cx+rad), y1=Math.min(srcCanvasH-1,cy+rad);
+  const w=Math.max(1,x1-x0+1), h=Math.max(1,y1-y0+1);
+  const src=document.createElement('canvas');
+  src.width=srcCanvasW; src.height=srcCanvasH;
+  src.getContext('2d').putImageData(srcImgData,0,0);
+  const out=document.createElement('canvas');
+  const sz=96; out.width=sz; out.height=sz;
+  const octx=out.getContext('2d');
+  octx.imageSmoothingEnabled=true;
+  octx.drawImage(src, x0,y0,w,h, 0,0,sz,sz);
+  return out.toDataURL('image/png');
+}
+
+function showStats(regions, centers){
+  document.getElementById('total').textContent = regions.length;
+  const counts={};
+  const rep={};
+  for(const rg of regions){
+    counts[rg.label]=(counts[rg.label]||0)+1;
+    if(!rep[rg.label] || rg.area>rep[rg.label].area) rep[rg.label]=rg;
+  }
+  const keys=Object.keys(counts).map(Number).sort((a,b)=>counts[b]-counts[a]);
+  document.getElementById('ncolor').textContent = keys.length;
+  const list=document.getElementById('colorList');
+  list.innerHTML='';
+  for(const k of keys){
+    const c=centers[k]||[0,0,0];
+    const thumb = rep[k] ? cropThumb(rep[k]) : '';
+    const row=document.createElement('div'); row.className='color-row';
+    row.innerHTML=`<img class="swatch" src="${thumb}" alt="">
+      <div class="name">${colorName(c)}</div>
+      <div class="cnt">${counts[k]}</div>`;
+    list.appendChild(row);
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "caizuan-counter",
+  "version": "1.0.0",
+  "description": "彩钻盘存计数器 - 钻石画彩钻库存盘点APP",
+  "private": true,
+  "scripts": {
+    "build": "echo static site"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
